@@ -26,19 +26,19 @@ Then visit `http://localhost:8000`.
 The header autocomplete, search icon, Enter key, and Profiles directory all use the same `searchProfiles()` resolver.
 
 - **Numeric profile numbers:** typing `1`, `2`, `3`, or `4` opens profile #1, #2, #3, or #4. `0` is an alias for profile #1.
-- **Permanent numeric IDs:** a complete generated ID is decoded exactly with `BigInt`; it is never converted to a JavaScript `Number`, `parseInt`, or `parseFloat`.
-- **Current usernames:** complete usernames, with or without `@`, resolve directly from their base-36 sequence suffix. Search is case-insensitive.
-- **Legacy usernames:** exact usernames produced by the original JUMMĀNŪR seeded-random identity generator are also recognized for indexes within JavaScript's exact integer range. Legacy profile links carry a `legacy=1` route marker so the old identity is restored when opened.
+- **Permanent numeric IDs:** a complete generated ID is decoded exactly with `BigInt`; it is never converted to a JavaScript `Number`, `parseInt`, or `parseFloat`. Custom-search IDs reversibly encode the exact search phrase, so searching the displayed ID recreates the same custom profile instead of a generic identity.
+- **Current usernames:** complete usernames, with or without `@`, resolve directly from their base-36 sequence suffix. Custom usernames encode their original query in the suffix, so spaces, punctuation, and Unicode can be restored exactly. Search is case-insensitive.
+- **Legacy usernames:** exact usernames produced by the previous seeded-random identity generator are also recognized for indexes within JavaScript's exact integer range. Legacy profile links carry a `legacy=1` route marker so the old identity is restored when opened.
 - **Names and search combinations:** all 376 configured first-name/surname combinations are searched, alongside username, country, city, profession, and interests. Matching is case- and diacritic-insensitive and supports combined terms.
-- **Arbitrary input:** when no catalogue result exists, any non-empty search text deterministically creates a profile using that text as its display name. The generated username and numeric ID remain stable, and its profile link carries the search text so refreshes recreate the same profile without a backend.
+- **Arbitrary input:** when no catalogue result exists, any non-empty search text deterministically creates a profile using that text as its display name. Its numeric ID and username are independently resolvable without a server or local mapping table.
 - **Search controls:** visitors can use live suggestions, press Enter, or click the magnifying-glass button.
 
-Since this is a static, client-side project with no account database, generated profiles are fictional and are recreated locally by deterministic rules. Arbitrary-search profile links preserve their display name via the query string; copying only their numeric ID opens the deterministic base identity for that ID.
+Since this is a static, client-side project with no account database, generated profiles are fictional and are recreated locally by deterministic rules. Custom-search profile IDs are now self-decoding numeric strings, so a copied numeric ID can reopen the same arbitrary-name profile on another browser without requiring its local history.
 
 ## Other features
 
 - Deterministic generated profiles and posts.
-- Automatically appended feed with IntersectionObserver and scroll/resize fallback.
+- Automatically appended, mixed homepage feed: four generated story posts followed by one generated profile-discovery card, repeated indefinitely with IntersectionObserver and scroll/resize fallback.
 - Bounded feed DOM intended to reduce memory use in long sessions.
 - English/Arabic interface toggle and right-to-left Arabic layout.
 - Friday Jummah banner and attributed Quran/Hadith excerpts retained from the source project.
@@ -62,6 +62,8 @@ The test suite checks:
 - Exact long IDs, including 129-digit IDs.
 - Partial, case-insensitive, diacritic-insensitive, and combined-field search.
 - Arbitrary names and handles, including Arabic, reproducible IDs, usernames, and profile links.
+- Regression test for `alpha` → displayed numeric ID → the same `Alpha` profile.
+- Compatibility test for old hashed custom IDs after the corresponding search phrase is searched once in the same browser.
 
 ## Limitations
 

@@ -9,8 +9,9 @@ const searchEnd = source.indexOf('function profilesView(', searchStart);
 assert(start >= 0 && end > start && searchStart > end && searchEnd > searchStart,
   'Could not find the profile/search engine sections');
 const core = source.slice(start, end) + '\n' + source.slice(searchStart, searchEnd) +
-  '\n;globalThis.testAPI={prof,idOf,nOf,decodeProfileId,numericQueryIndex,searchProfiles,IDENTITY_CYCLE,IDENTITY_COUNT,customIndexFor,customProfileFromQuery,profileHref,legacyProf};';
-const sandbox = {localStorage:{getItem:()=> 'en'}, console, BigInt, Map, Math, Number, String, Array, Object, Date, URLSearchParams};
+  '\n;globalThis.testAPI={prof,idOf,nOf,decodeProfileId,numericQueryIndex,searchProfiles,IDENTITY_CYCLE,IDENTITY_COUNT,customIndexFor,customProfileFromQuery,profileHref,legacyProf,customIdFor,decodeCustomProfileId,legacyCustomIndexFor,decodeCustomIndex,legacyCustomAliasMemory};';
+const localStore=new Map([['nurjummath-language','en']]);
+const sandbox = {localStorage:{getItem:key=>localStore.get(key)||null,setItem:(key,value)=>localStore.set(key,String(value))}, console, BigInt, Map, Math, Number, String, Array, Object, Date, URLSearchParams, TextEncoder, TextDecoder, Uint8Array};
 vm.runInNewContext(core, sandbox, {timeout:20000});
 const api=sandbox.testAPI;
 assert(api,'Search API did not initialize');
@@ -72,7 +73,36 @@ for(const phrase of arbitrary){
  const byGeneratedUsername=api.searchProfiles(p.un,1);
  check(byGeneratedUsername.length===1&&byGeneratedUsername[0].id===p.id,`Generated username did not resolve: ${p.un}`);
  check(api.profileHref(p).includes(`?q=${encodeURIComponent(p.customQuery)}`),`Custom profile link lost search query: ${phrase}`);
+ // The decimal ID printed on a generated custom profile must recover that exact profile,
+ // even after reload: the ID itself reversibly contains the canonical search phrase.
+ const byCustomNumericId=api.searchProfiles(p.id,1);
+ check(byCustomNumericId.length===1&&byCustomNumericId[0].id===p.id&&byCustomNumericId[0].name===p.name,
+  `Custom numeric ID reopened a different profile: ${phrase}`);
+ check(api.decodeCustomProfileId(p.id)===phrase.trim().replace(/^@/,'').replace(/\s+/g,' '),
+  `Custom ID did not decode to its search phrase: ${phrase}`);
 }
+
+
+// Regression: the reported old alpha ID must be migratable even when pasted first.
+const previousAlphaId='9824516530000000000000000000000000000000000000000000000000000065964637126649978630420887042116482937902675543';
+const previousAlpha=api.searchProfiles(previousAlphaId,1)[0];
+check(previousAlpha.name==='Alpha'&&previousAlpha.id===previousAlphaId,
+ 'The exact previously reported Alpha ID did not migrate to Alpha');
+
+// Regression: the reported alpha -> new long numeric ID -> same Alpha profile.
+const alpha=api.searchProfiles('alpha',1)[0];
+check(alpha.name==='Alpha','Alpha did not produce its own generated profile');
+// Clear all remembered legacy mappings to simulate another browser/device.
+localStore.clear();api.legacyCustomAliasMemory.clear();
+const alphaById=api.searchProfiles(alpha.id,1)[0];
+check(alphaById.name==='Alpha'&&alphaById.id===alpha.id,
+ 'Searching the numeric ID printed for alpha opened a different identity');
+// Old versions used a one-way hashed ID. Once the phrase is searched in this
+// browser, its previous hashed ID is also kept as a compatibility alias.
+const oldAlphaId=api.idOf(api.legacyCustomIndexFor('alpha'));
+const oldAlpha=api.searchProfiles(oldAlphaId,1)[0];
+check(oldAlpha.name==='Alpha'&&oldAlpha.id===oldAlphaId,
+ 'Previous-version alpha numeric ID did not resolve after searching alpha');
 
 // Exact old-generation usernames remain valid and reopen the matching legacy identity.
 for(const index of [0n,1n,2n,42n,2999n,123456n]){
@@ -87,10 +117,30 @@ check(api.searchProfiles('@',1).length===1,'Lone @ should still produce a profil
 // Exact username casing and whitespace are tolerated.
 const sample=api.prof(15n);
 check(api.searchProfiles(`  @${sample.un.toUpperCase()}  `,1)[0].id===sample.id,'Case/whitespace username lookup failed');
+// Homepage feed regression: generated posts and profile cards alternate forever.
+const feedStart=source.indexOf('function homeFeedItem(');
+const feedEnd=source.indexOf('function feedView(',feedStart);
+check(feedStart>=0&&feedEnd>feedStart,'Mixed homepage feed generator is missing');
+const feedSandbox={BigInt,Math,Number,String};
+vm.runInNewContext(
+  `const card=()=>'<article class=\"post\"></article>';`+
+  `const prof=n=>({n});const profCard=()=>'<a class=\"profile\"></a>';`+
+  `const seedOf=()=>1;const R=()=>()=>0;`+
+  source.slice(feedStart,feedEnd)+
+  `;globalThis.items=Array.from({length:20},(_,i)=>homeFeedItem(BigInt(i)));`,
+  feedSandbox,{timeout:20000});
+check(feedSandbox.items.filter(x=>x.includes('class=\"post\"')).length===16,
+ 'Mixed feed should include four posts for each profile discovery');
+check(feedSandbox.items.filter(x=>x.includes('class=\"profile\"')).length===4,
+ 'Mixed feed should include an infinite profile discovery item');
+
 console.log(JSON.stringify({
  identityCombinations:api.IDENTITY_CYCLE.length,
  ordinalSearch:['1','2','3','4'],
  arbitraryQueries:arbitrary.length,
  hugeIDLengths:hugeIndexes.map(n=>api.idOf(n).length),
+ mixedFeedItems:20,
+ feedPosts:16,
+ feedProfileCards:4,
  tests:'PASS'
 },null,2));

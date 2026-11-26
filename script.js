@@ -105,8 +105,8 @@ function prof(n){
  p={n,id:idOf(n),g,fn,name:fn+' '+sn,un,co:sp(co[0])[0],city,pr,i:[i1,i2],age:ri(r,19,58),bio:Math.floor(r()*BIO.length),
  h:g==='m'?ri(r,150,185):ri(r,160,200),h2:g==='m'?ri(r,172,190):ri(r,36,48),cs:Math.floor(r()*6),ch:ri(r,150,200),cx:ri(r,20,70)};
  if(cache.size>20000)cache.clear();cache.set(n,p);return p}
-/* Compatibility resolver for usernames created by the original JUMMĀNŪR
-   generator. That version chose a seeded random identity per numeric index.
+/* Compatibility resolver for usernames created by the previous
+   generator release. That version chose a seeded random identity per numeric index.
    Search can still resolve those exact old handles without changing the new
    deterministic profile catalogue. */
 const legacyCache=new Map();
@@ -183,12 +183,23 @@ const idb=async(m,k,v)=>{const d=await DB;if(!d)return;return new Promise(r=>{tr
 let pre0=-1;function pre(i){const bt=Math.floor(i/300)+1;if(bt<=pre0)return;pre0=bt;(window.requestIdleCallback||setTimeout)(()=>{const a=[];for(let n=bt*300;n<bt*300+300;n++)a.push(prof(n));idb('put','batch'+bt,a.map(x=>x.id))})}
 /* ---------- views ---------- */
 const jmBanner=()=>new Date().getDay()===5?`<div class="jb"><div class="ar" lang="ar" dir="rtl">جُمُعَة مُبَارَكَة</div><h2>${t('jm')}</h2><cite>${t('fri')}</cite></div>`:'';
-function feedView(){app.className='';app.innerHTML=`${jmBanner()}<div class="hero">${t('tag')}</div><div id="sp"></div><div id="fd"></div><div id="sn" style="height:4px"></div>`;
-const f=infinite($('#fd'),$('#sn'),i=>card(i,i%11n===5n?900000+Number(i%7n):Math.floor(R(seedOf(i,99))*30)),12,$('#sp'));stop=f.stop;
+function homeFeedItem(i){
+ // Keep the home stream intentionally mixed: four generated posts, then a
+ // profile discovery card. Both sequences advance forever and stay deterministic.
+ if(i%5n===4n){
+  const profileNumber=(i/5n)*3n+2n;
+  return `<div class="stream-kicker">✦ PROFILE DISCOVERY</div>${profCard(prof(profileNumber))}`;
+ }
+ const postNumber=i-(i/5n);
+ const kind=postNumber%11n===5n?900000+Number(postNumber%7n):Math.floor(R(seedOf(postNumber,99))*30);
+ return card(postNumber,kind);
+}
+function feedView(){app.className='';app.innerHTML=`${jmBanner()}<div class="hero">${t('tag')}</div><div class="feed-intro">A living stream of people, moments and stories — generated endlessly.</div><div id="sp"></div><div id="fd"></div><div id="sn" style="height:4px"></div>`;
+const f=infinite($('#fd'),$('#sn'),homeFeedItem,12,$('#sp'));stop=f.stop;
 }
 const bioOf=p=>b(BIO[p.bio]).replace('{p}',b(p.pr)).replace(/\{c\}/g,b(p.city)+', '+b(p.co)).replace('{a}',b(p.i[0])).replace('{b}',b(p.i[1]));
 const profileHref=p=>`#/p/${p.id}${p.customQuery?`?q=${encodeURIComponent(p.customQuery)}`:p.legacy?'?legacy=1':''}`;
-const profCard=p=>`<a class="card pc" href="${profileHref(p)}">${av(p,56)}<span><b>${p.name}</b><small>@${p.un} · ${b(p.pr)} · ${b(p.city)}, ${b(p.co)}</small><small class="pid">PROFILE #${(p.n+1n).toString()} · ID · ${p.id}</small><em>${bioOf(p)}</em></span></a>`;
+const profCard=p=>`<a class="card pc" href="${profileHref(p)}">${av(p,56)}<span><b>${p.name}</b><small>@${p.un} · ${b(p.pr)} · ${b(p.city)}, ${b(p.co)}</small><small class="pid">${p.custom?'CUSTOM PROFILE':'PROFILE #'+(p.n+1n).toString()} · ID · ${p.id}</small><em>${bioOf(p)}</em></span></a>`;
 
 /* Deterministic catch-all profiles make every non-empty search useful.
    The search phrase is hashed into a stable, very large BigInt index, then
@@ -197,6 +208,12 @@ const profCard=p=>`<a class="card pc" href="${profileHref(p)}">${av(p,56)}<span>
 const CUSTOM_OFFSET=10n**100n;
 const HASH_MASK=(1n<<128n)-1n;
 function customIndexFor(value){
+ // Store the normalized search phrase reversibly in the username's base-36
+ // suffix. This makes custom usernames resolvable without a lookup database.
+ return CUSTOM_OFFSET+BigInt('0x'+utf8Hex(canonicalCustomQuery(value)));
+}
+function legacyCustomIndexFor(value){
+ // Exact one-way hash used by the previous releases, retained only to map old IDs.
  const input=usernameSlug(value);
  let h=0x6c62272e07bb014262b821756295c58dn;
  for(const ch of input){h^=BigInt(ch.codePointAt(0));h=(h*0x1000000000000000000013Bn)&HASH_MASK}
@@ -207,15 +224,72 @@ function usernameSlug(value){
   .replace(/^@/,'').trim().replace(/\s+/g,'-')
   .replace(/[^\p{L}\p{N}._-]+/gu,'').replace(/-+/g,'-').replace(/^[-._]+|[-._]+$/g,'')||'profile';
 }
+// Custom-search IDs are reversible numeric IDs. They use a different
+// remainder modulo MUL from ordinary sequence IDs, so both namespaces can
+// be decoded exactly without localStorage or a server-side lookup table.
+const CUSTOM_ID_BASE=BASE+1n+MUL*(10n**90n);
+function canonicalCustomQuery(value){
+ return String(value).normalize('NFKC').replace(/^@/,'').trim().replace(/\s+/g,' ');
+}
+function utf8Hex(value){
+ const bytes=new TextEncoder().encode(value);
+ return 'a1'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+}
+function utf8FromHex(hex){
+ if(!/^a1(?:[0-9a-f]{2})*$/i.test(hex))return null;
+ const raw=hex.slice(2),bytes=new Uint8Array(raw.length/2);
+ for(let i=0;i<bytes.length;i++)bytes[i]=parseInt(raw.slice(i*2,i*2+2),16);
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{return null}
+}
+function customIdFor(value){
+ const canonical=canonicalCustomQuery(value);
+ if(!canonical)return null;
+ return (CUSTOM_ID_BASE+BigInt('0x'+utf8Hex(canonical))*MUL).toString();
+}
+function decodeCustomProfileId(value){
+ const s=String(value);
+ if(!/^\d+$/.test(s))return null;
+ try{
+  const v=BigInt(s),delta=v-CUSTOM_ID_BASE;
+  if(delta<0n||delta%MUL!==0n)return null;
+  const query=utf8FromHex((delta/MUL).toString(16));
+  if(query===null||!query||canonicalCustomQuery(query)!==query)return null;
+  return customIdFor(query)===s?query:null;
+ }catch{return null}
+}
+function decodeCustomIndex(index){
+ try{
+  const n=BigInt(index),delta=n-CUSTOM_OFFSET;
+  if(delta<=0n)return null;
+  const query=utf8FromHex(delta.toString(16));
+  return query&&canonicalCustomQuery(query)===query?query:null;
+ }catch{return null}
+}
 function displaySearchName(value){
  const clean=String(value).trim().replace(/^@/,'').replace(/\s+/g,' ');
  if(!clean)return 'New Profile';
  return clean.replace(/(^|[\s-])(\p{L})/gu,(all,space,letter)=>space+letter.toLocaleUpperCase());
 }
+const legacyCustomAliasMemory=new Map();
+// One published regression example from the earlier release is retained as a
+// built-in migration alias, so the user's already-copied Alpha ID still works.
+const REPORTED_LEGACY_CUSTOM_IDS=new Map([[idOf(legacyCustomIndexFor('alpha')),'alpha']]);
+function rememberLegacyCustomAlias(query){
+ const oldId=idOf(legacyCustomIndexFor(query)),key='nurjummath-custom-id-alias:'+oldId,value=canonicalCustomQuery(query);
+ legacyCustomAliasMemory.set(oldId,value);
+ try{localStorage.setItem(key,value)}catch{}
+}
+function readLegacyCustomAlias(id){
+ const key=String(id);
+ if(REPORTED_LEGACY_CUSTOM_IDS.has(key))return REPORTED_LEGACY_CUSTOM_IDS.get(key);
+ if(legacyCustomAliasMemory.has(key))return legacyCustomAliasMemory.get(key);
+ try{return localStorage.getItem('nurjummath-custom-id-alias:'+key)}catch{return null}
+}
 function customProfileFromQuery(value){
- const clean=String(value).trim().replace(/^@/,'').trim();
- const n=customIndexFor(clean),base=prof(n),slug=usernameSlug(clean);
- return {...base,n,id:idOf(n),fn:displaySearchName(clean).split(/\s+/)[0]||'New',
+ const clean=String(value).normalize('NFKC').trim().replace(/^@/,'').trim().replace(/\s+/g,' ');
+ const n=customIndexFor(clean),base=prof(n),slug=usernameSlug(clean),id=customIdFor(clean);
+ rememberLegacyCustomAlias(clean);
+ return {...base,n,id,fn:displaySearchName(clean).split(/\s+/)[0]||'New',
   name:displaySearchName(clean),un:slug+'.'+n.toString(36),customQuery:clean,custom:true};
 }
 function searchProfiles(raw,limit=8){
@@ -226,6 +300,13 @@ function searchProfiles(raw,limit=8){
 
  // A permanent numeric ID is exact. Short numeric input is a 1-based profile number.
  if(/^\d+$/.test(original)){
+  const customQuery=decodeCustomProfileId(original);
+  if(customQuery!==null)return [customProfileFromQuery(customQuery)];
+  const legacyIndex=decodeProfileId(original);
+  if(legacyIndex!==null&&legacyIndex>=CUSTOM_OFFSET){
+   const oldQuery=readLegacyCustomAlias(original);
+   if(oldQuery){const oldProfile=customProfileFromQuery(oldQuery);return [{...oldProfile,id:original,legacyCustomId:true}]}
+  }
   const index=numericQueryIndex(original);
   return index===null?[]:[prof(index)];
  }
@@ -238,13 +319,18 @@ function searchProfiles(raw,limit=8){
   if(dot>0){
    const prefix=usernameInput.slice(0,dot),index=parseBase36BigInt(usernameInput.slice(dot+1));
    if(index!==null){
+    const customName=decodeCustomIndex(index);
+    if(customName!==null){
+     const generated=customProfileFromQuery(customName);
+     if(generated.n===index&&normSearch(generated.un)===normSearch(usernameInput))return [generated];
+    }
     const candidate=prof(index);
     if(usernameSlug(candidate.un)===usernameSlug(usernameInput))return [candidate];
     const legacy=legacyProf(index);
     if(legacy&&usernameSlug(legacy.un)===usernameSlug(usernameInput))return [legacy];
-    // Also resolve usernames previously generated from arbitrary search terms.
-    const generated=customProfileFromQuery(prefix.replace(/-/g,' '));
-    if(generated.n===index&&usernameSlug(generated.un)===usernameSlug(usernameInput))return [generated];
+    // Compatibility for custom usernames generated by the previous hashed release.
+    const oldGenerated=customProfileFromQuery(prefix.replace(/-/g,' '));
+    if(legacyCustomIndexFor(oldGenerated.customQuery)===index&&usernameSlug(oldGenerated.un)===usernameSlug(usernameInput))return [oldGenerated];
    }
   }
  }
@@ -288,8 +374,17 @@ function profilesView(q0){
  let timer;
  input.oninput=e=>{clearTimeout(timer);timer=setTimeout(()=>render(e.target.value),100)};
 }
-function profView(id,customQuery='',legacy=false){const n=nOf(id);if(n<0n){app.innerHTML=`<p class="hero">${t('nf')}</p>`;return}
-const p=customQuery&&customIndexFor(customQuery)===n?customProfileFromQuery(customQuery):legacy?(legacyProf(n)||prof(n)):prof(n);app.className='wide';const cv={s:p.cs,h:p.ch,x:p.cx};
+function profView(id,customQuery='',legacy=false){
+ const decodedCustom=decodeCustomProfileId(id);
+ let p=null,n=nOf(id);
+ if(customQuery){
+  const candidate=customProfileFromQuery(customQuery);
+  if(candidate.id===String(id)||(n>=CUSTOM_OFFSET&&(customIndexFor(customQuery)===n||legacyCustomIndexFor(customQuery)===n)))p={...candidate,id:String(id)};
+ }
+ if(!p&&decodedCustom!==null)p=customProfileFromQuery(decodedCustom);
+ if(!p&&n>=0n)p=legacy?(legacyProf(n)||prof(n)):prof(n);
+ if(!p){app.innerHTML=`<p class="hero">${t('nf')}</p>`;return}
+ app.className='wide';const cv={s:p.cs,h:p.ch,x:p.cx};
 app.innerHTML=`<div class="cv">${art(cv)}</div><section class="pf">${av(p,104)}<h1>${p.name}</h1><div>@${p.un}</div><div class="idc">${t('id')}: ${p.id}</div>
 <p class="txt">${bioOf(p)}</p>
 <div class="chips"><span>${b(p.co)}</span><span>${b(p.city)}</span><span>${t('age')} ${p.age}</span><span>${b(p.pr)}</span>${p.i.map(x=>`<span>${b(x)}</span>`).join('')}</div></section>
@@ -335,7 +430,7 @@ function search(value){
  const results=searchProfiles(value,8);
  if(token!==searchToken)return;
  sr.hidden=false;
- sr.innerHTML=results.map(p=>`<a class="sx" href="${profileHref(p)}">${av(p,34)}<span>${p.name}<small>@${p.un} · ${b(p.pr)} · ${b(p.co)}</small><small class="sid">PROFILE #${p.n+1n} · ID · ${p.id}</small></span></a>`).join('');
+ sr.innerHTML=results.map(p=>`<a class="sx" href="${profileHref(p)}">${av(p,34)}<span>${p.name}<small>@${p.un} · ${b(p.pr)} · ${b(p.co)}</small><small class="sid">${p.custom?'CUSTOM PROFILE':'PROFILE #'+(p.n+1n)} · ID · ${p.id}</small></span></a>`).join('');
 }
 addEventListener('hashchange',route);
 idb('get','batch0').then(()=>idb('put','visit',Date.now()));

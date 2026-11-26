@@ -112,3 +112,11 @@ button{accent-color:var(--teal)}
 .sx{align-items:flex-start;min-width:0}
 .sx>span:last-child{min-width:0;overflow-wrap:anywhere}
 @media(max-width:520px){.sb{min-width:100px;flex:1}#q{font-size:12px;padding-inline:9px 38px}#qs{width:29px;height:29px}}
+
+/* Mixed home universe: generated stories interleaved with profile discoveries. */
+.feed-intro{text-align:center;color:#9db8ae;font-size:13px;margin:0 8px 18px;letter-spacing:.02em}
+.stream-kicker{display:flex;align-items:center;gap:9px;margin:22px 5px 8px;color:#c8ad70;font-size:10px;font-family:system-ui,sans-serif;font-weight:700;letter-spacing:.2em;text-transform:uppercase}
+.stream-kicker:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,rgba(200,173,112,.35),transparent)}
+#fd>.pc{padding:15px 14px;background:linear-gradient(130deg,rgba(18,77,65,.98),rgba(7,35,31,.98));border:1px solid rgba(200,173,112,.25);border-radius:20px;min-height:104px}
+#fd>.pc:hover{transform:translateY(-2px);transition:transform .18s ease,border-color .18s ease;border-color:rgba(200,173,112,.55)}
+@media(prefers-reduced-motion:reduce){#fd>.pc:hover{transform:none;transition:none}}
