@@ -6,9 +6,10 @@ A lightweight, fictional Islamic-inspired profile universe built with vanilla HT
 
 ## Files
 
-- `index.html` — application shell, metadata, navigation and search.
-- `style.css` — responsive layout and NŪRJUMMATH visual identity.
-- `script.js` — deterministic profile/post generation, routing, shared search resolver, media viewer, language toggle, IndexedDB cache, and continuous feed.
+- `index.html` — application shell, branding, navigation, and header search control.
+- `style.css` — responsive styling and the NŪRJUMMATH visual identity.
+- `script.js` — deterministic profile/post generation, routing, search resolver, media viewer, language toggle, IndexedDB cache, and continuous feed.
+- `search.test.cjs` — repeatable automated tests for numeric, name, username, legacy username, and catch-all search.
 
 ## Run locally
 
@@ -20,41 +21,48 @@ python -m http.server 8000
 
 Then visit `http://localhost:8000`.
 
-No framework, build step, API key, account, or backend is required.
+## Search behavior
 
-## Search and profile identity
+The header autocomplete, search icon, Enter key, and Profiles directory all use the same `searchProfiles()` resolver.
 
-The header search and the Profiles directory use the same `searchProfiles()` resolver.
+- **Numeric profile numbers:** typing `1`, `2`, `3`, or `4` opens profile #1, #2, #3, or #4. `0` is an alias for profile #1.
+- **Permanent numeric IDs:** a complete generated ID is decoded exactly with `BigInt`; it is never converted to a JavaScript `Number`, `parseInt`, or `parseFloat`.
+- **Current usernames:** complete usernames, with or without `@`, resolve directly from their base-36 sequence suffix. Search is case-insensitive.
+- **Legacy usernames:** exact usernames produced by the original JUMMĀNŪR seeded-random identity generator are also recognized for indexes within JavaScript's exact integer range. Legacy profile links carry a `legacy=1` route marker so the old identity is restored when opened.
+- **Names and search combinations:** all 376 configured first-name/surname combinations are searched, alongside username, country, city, profession, and interests. Matching is case- and diacritic-insensitive and supports combined terms.
+- **Arbitrary input:** when no catalogue result exists, any non-empty search text deterministically creates a profile using that text as its display name. The generated username and numeric ID remain stable, and its profile link carries the search text so refreshes recreate the same profile without a backend.
+- **Search controls:** visitors can use live suggestions, press Enter, or click the magnifying-glass button.
 
-- **Permanent profile IDs:** decoded directly with `BigInt`. The entered ID is never converted to a JavaScript `Number`, `parseInt`, or `parseFloat`. IDs with more digits than JavaScript's safe integer range remain exact.
-- **Short numeric search:** a short number is accepted as a profile sequence index for convenience. A permanent ID is always matched first.
-- **Names:** a seeded, shuffled catalogue contains all 376 configured first-name/surname pairings. Exact and partial searches are matched against the full catalogue rather than scanning an arbitrary number of generated profiles. Search is case-insensitive and diacritic-insensitive.
-- **Usernames:** each username contains a base-36 sequence token. The token is decoded with `BigInt`, then the generated username is checked before opening the profile. This resolves exact usernames directly, including usernames belonging to extremely large profile indices. Both `username` and `@username` work.
-- **Combined searches:** words can match across profile fields, such as name + profession + country. Country, city, profession, and interests are included in the resolver.
-- Search suggestions and directory cards show the matching profile's ID without expanding the search input.
-
-Names are generated deterministically from the configured name catalogue. Since a finite source list cannot provide infinitely many distinct human names, names repeat after the catalogue cycle; profile IDs and usernames remain unique and are the correct way to identify a particular profile when names repeat.
+Since this is a static, client-side project with no account database, generated profiles are fictional and are recreated locally by deterministic rules. Arbitrary-search profile links preserve their display name via the query string; copying only their numeric ID opens the deterministic base identity for that ID.
 
 ## Other features
 
-- Deterministic profile identities and posts.
-- Automatically appended profile feed with IntersectionObserver and a scroll/resize fallback.
-- Bounded feed DOM with a spacer to reduce long-session memory use.
+- Deterministic generated profiles and posts.
+- Automatically appended feed with IntersectionObserver and scroll/resize fallback.
+- Bounded feed DOM intended to reduce memory use in long sessions.
 - English/Arabic interface toggle and right-to-left Arabic layout.
-- Friday Jummah banner and attributed Quran/Hadith excerpts already present in the supplied project.
-- CSS-generated artwork only. No CSS thumbnail is represented as a real photograph or playable media file.
-- Local IndexedDB cache under the `nurjummath` database name.
+- Friday Jummah banner and attributed Quran/Hadith excerpts retained from the source project.
+- CSS-generated artwork only. No CSS thumbnail is represented as real photography or playable media.
+- IndexedDB cache under the `nurjummath` database name.
 
-## Media and content notes
+## Test search behavior
 
-- All people, profile details, posts, engagement counts, and visual media are fictional/generated locally.
-- Video/audio controls are visual simulations, not real media playback.
-- The supplied ZIP contained only the three source files and no separate photo/video/audio assets.
-- Religious excerpts and their references are retained from the supplied source. Verify religious translations and references with qualified sources before republishing.
+Requires Node.js 18 or newer:
 
-## Verification performed
+```bash
+node search.test.cjs
+```
 
-- `node --check script.js` passes.
-- Automated in-memory tests passed for all 376 exact name combinations, all 376 first-cycle usernames, and all 376 first-cycle permanent IDs.
-- Additional tests passed for partial name search, partial username search, `@username`, accent-insensitive matching, combined multi-field searches, invalid numeric IDs, and a 50-digit profile sequence index / generated profile ID round-trip.
-- A full interactive browser and physical-device test was not performed in this environment.
+The test suite checks:
+
+- All 376 configured name combinations.
+- Current usernames and `@username` lookups.
+- Original-generation legacy usernames.
+- Numeric profile numbers 1–4.
+- Exact long IDs, including 129-digit IDs.
+- Partial, case-insensitive, diacritic-insensitive, and combined-field search.
+- Arbitrary names and handles, including Arabic, reproducible IDs, usernames, and profile links.
+
+## Limitations
+
+There is no server-side/global account database. Profiles are generated deterministically inside each browser. CSS thumbnails are illustrations, and audio/video controls remain simulated because the supplied project contains no real media assets. Physical-device and full interactive browser testing should still be performed before public deployment.

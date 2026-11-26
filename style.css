@@ -101,3 +101,14 @@ button{accent-color:var(--teal)}
 
 /* Exact IDs remain readable in search results without expanding the search box. */
 .pc .pid,.sx .sid{display:block;font:10px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;color:#90aaa1;overflow-wrap:anywhere;word-break:break-word;margin-top:3px;letter-spacing:.01em}
+
+/* Search control: one consistent input, suggestions, and clickable icon. */
+.sb{display:flex;align-items:center;gap:6px;min-width:150px}
+#q{min-width:0;flex:1;padding-inline:13px 42px}
+#qs{position:absolute;inset-inline-end:5px;top:50%;transform:translateY(-50%);width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--gold);z-index:2}
+#qs:hover{background:rgba(67,185,165,.14);color:var(--teal)}
+#qs svg{width:17px;height:17px}
+#sr{z-index:30}
+.sx{align-items:flex-start;min-width:0}
+.sx>span:last-child{min-width:0;overflow-wrap:anywhere}
+@media(max-width:520px){.sb{min-width:100px;flex:1}#q{font-size:12px;padding-inline:9px 38px}#qs{width:29px;height:29px}}
