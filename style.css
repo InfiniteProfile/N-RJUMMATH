@@ -120,3 +120,22 @@ button{accent-color:var(--teal)}
 #fd>.pc{padding:15px 14px;background:linear-gradient(130deg,rgba(18,77,65,.98),rgba(7,35,31,.98));border:1px solid rgba(200,173,112,.25);border-radius:20px;min-height:104px}
 #fd>.pc:hover{transform:translateY(-2px);transition:transform .18s ease,border-color .18s ease;border-color:rgba(200,173,112,.55)}
 @media(prefers-reduced-motion:reduce){#fd>.pc:hover{transform:none;transition:none}}
+
+/* Profile timelines intentionally mix the owner with other generated authors. */
+.timeline-meta{margin:8px 2px 12px;padding:9px 11px;border:1px solid rgba(200,173,112,.2);border-radius:12px;color:#a9c7bd;font:600 10px/1.5 system-ui,sans-serif;letter-spacing:.13em;text-align:center;background:rgba(10,50,43,.55)}
+.ph span{min-width:0;overflow-wrap:anywhere}.ph small{display:block;overflow-wrap:anywhere}.card .txt{overflow-wrap:anywhere}
+/* Compact header on narrow phones: preserve all controls without page overflow. */
+@media(max-width:520px){
+ #top{padding:8px;gap:5px}
+ .logo{font-size:12px;letter-spacing:.04em}
+ .sb{min-width:74px;max-width:none}
+ #q{font-size:11px;padding-inline:7px 32px}
+ #qs{width:26px;height:26px}
+ nav{gap:3px;flex:none}
+ nav a,nav button{padding:3px 5px;font-size:10px;white-space:nowrap}
+}
+@media(max-width:360px){
+ .logo{font-size:10px;letter-spacing:.02em}
+ .sb{min-width:64px}
+ nav a,nav button{padding:2px 3px;font-size:9px}
+}

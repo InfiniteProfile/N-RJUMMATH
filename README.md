@@ -25,7 +25,7 @@ Then visit `http://localhost:8000`.
 
 The header autocomplete, search icon, Enter key, and Profiles directory all use the same `searchProfiles()` resolver.
 
-- **Numeric profile numbers:** typing `1`, `2`, `3`, or `4` opens profile #1, #2, #3, or #4. `0` is an alias for profile #1.
+- **Numeric profile numbers:** typing `1`, `2`, `3`, `4`, and any larger integer opens the corresponding 1-based profile number. Prefixes such as `#101`, `profile 101`, `user 101`, and `id: 101` are also accepted. `0` is an alias for profile #1. BigInt keeps extremely long ordinals exact.
 - **Permanent numeric IDs:** a complete generated ID is decoded exactly with `BigInt`; it is never converted to a JavaScript `Number`, `parseInt`, or `parseFloat`. Custom-search IDs reversibly encode the exact search phrase, so searching the displayed ID recreates the same custom profile instead of a generic identity.
 - **Current usernames:** complete usernames, with or without `@`, resolve directly from their base-36 sequence suffix. Custom usernames encode their original query in the suffix, so spaces, punctuation, and Unicode can be restored exactly. Search is case-insensitive.
 - **Legacy usernames:** exact usernames produced by the previous seeded-random identity generator are also recognized for indexes within JavaScript's exact integer range. Legacy profile links carry a `legacy=1` route marker so the old identity is restored when opened.
@@ -37,8 +37,9 @@ Since this is a static, client-side project with no account database, generated 
 
 ## Other features
 
-- Deterministic generated profiles and posts.
-- Automatically appended, mixed homepage feed: four generated story posts followed by one generated profile-discovery card, repeated indefinitely with IntersectionObserver and scroll/resize fallback.
+- Deterministic generated profiles and posts, with independently generated post authors.
+- Profile timelines mix the profile owner with other generated actors in a seeded, repeatable order and keep extending while scrolling.
+- Automatically appended, shuffled mixed homepage feed: every eight-item block contains six story posts and two profile-discovery cards in a deterministic randomized order; both continue indefinitely with IntersectionObserver and scroll/resize fallback.
 - Bounded feed DOM intended to reduce memory use in long sessions.
 - English/Arabic interface toggle and right-to-left Arabic layout.
 - Friday Jummah banner and attributed Quran/Hadith excerpts retained from the source project.
@@ -58,11 +59,12 @@ The test suite checks:
 - All 376 configured name combinations.
 - Current usernames and `@username` lookups.
 - Original-generation legacy usernames.
-- Numeric profile numbers 1–4.
+- Numeric profile numbers 1–5,000, prefixed ordinals, and 150-digit ordinals.
 - Exact long IDs, including 129-digit IDs.
 - Partial, case-insensitive, diacritic-insensitive, and combined-field search.
 - Arbitrary names and handles, including Arabic, reproducible IDs, usernames, and profile links.
 - Regression test for `alpha` → displayed numeric ID → the same `Alpha` profile.
+- Mixed homepage distribution and profile timeline author diversity.
 - Compatibility test for old hashed custom IDs after the corresponding search phrase is searched once in the same browser.
 
 ## Limitations

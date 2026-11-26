@@ -18,6 +18,12 @@ function decodeProfileId(value){
  }catch{return null}
 }
 const nOf=s=>decodeProfileId(s)??-1n;
+function numericSearchToken(raw){
+ const s=String(raw).trim();
+ if(/^\d+$/.test(s))return s;
+ const m=s.match(/^(?:#|(?:profile|user|id)\s*[:#]?\s*)(\d+)$/i);
+ return m?m[1]:null;
+}
 function numericQueryIndex(s){
  s=String(s).trim();
  const byId=decodeProfileId(s);
@@ -28,6 +34,7 @@ function numericQueryIndex(s){
  try{const value=BigInt(s);return value===0n?0n:value-1n}catch{return null}
 }
 const seedOf=(...parts)=>{let h=2166136261;for(const ch of parts.join('|')){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const esc=s=>String(s).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));
 const normSearch=s=>String(s).normalize('NFKD').replace(/[\u0300-\u036f\u064B-\u065F\u0670]/g,'').toLocaleLowerCase().trim().replace(/\s+/g,' ');
 function parseBase36BigInt(s){
  if(!/^[0-9a-z]+$/i.test(s))return null;
@@ -105,6 +112,20 @@ function prof(n){
  p={n,id:idOf(n),g,fn,name:fn+' '+sn,un,co:sp(co[0])[0],city,pr,i:[i1,i2],age:ri(r,19,58),bio:Math.floor(r()*BIO.length),
  h:g==='m'?ri(r,150,185):ri(r,160,200),h2:g==='m'?ri(r,172,190):ri(r,36,48),cs:Math.floor(r()*6),ch:ri(r,150,200),cx:ri(r,20,70)};
  if(cache.size>20000)cache.clear();cache.set(n,p);return p}
+/* Each profile timeline is a deterministic community stream, not a copy of
+   the owner's own posts. The owner appears among many generated actors;
+   every other actor gets a distinct, stable profile index. */
+function profileTimelineActor(owner,sequence){
+ const seq=BigInt(sequence),roll=seedOf(owner.n,seq,'profile-timeline-author');
+ if(roll%5===0||seq%9n===0n)return owner;
+ const actorIndex=(owner.n+1n)*10n**18n+seq*10000000000n+BigInt(roll%4000000000);
+ return prof(actorIndex);
+}
+function profileTimelineItem(owner,sequence){
+ const seq=BigInt(sequence),actor=profileTimelineActor(owner,seq);
+ const postKey=Number(BigInt(seedOf(owner.n,seq,'profile-timeline-post'))%899999n);
+ return card(actor.n,postKey,actor);
+}
 /* Compatibility resolver for usernames created by the previous
    generator release. That version chose a seeded random identity per numeric index.
    Search can still resolve those exact old handles without changing the new
@@ -144,7 +165,7 @@ if(q.t==='islamic'){const v=ISL[q.vs];body=`<blockquote class="vs" dir="rtl" lan
 else if(q.t!=='pN'&&q.t!=='vN')body=`<p class="txt">${b(CAP[q.cap])}</p>`;
 if(q.au)body+=wave(q,q.au);
 if(q.m.length)body+=`<div class="mg g${q.m.length}">${q.m.map((m,i)=>`<div class="mi" data-a="vw" data-n="${n}" data-k="${k}" data-i="${i}">${art(m,m.kd==='v'?'vid':'')}${m.kd==='v'?`<span class="pb">▶ ${dur(m.d)}</span>`:''}</div>`).join('')}</div>`;
-return`<article class="card"><a class="ph" href="#/p/${p.id}">${av(p)}<span><b>${p.name}</b><small>@${p.un} · ${b(p.co)} · ${dt}</small></span></a>${body}<div class="acts"><span>♡ ${q.l}</span><span>✎ ${q.c}</span><span>↗ ${q.sh}</span></div></article>`}
+return`<article class="card"><a class="ph" href="#/p/${p.id}">${av(p)}<span><b>${esc(p.name)}</b><small>@${esc(p.un)} · ${b(p.co)} · ${dt}</small></span></a>${body}<div class="acts"><span>♡ ${q.l}</span><span>✎ ${q.c}</span><span>↗ ${q.sh}</span></div></article>`}
 /* infinite list with bounded DOM */
 let stop=()=>{};
 function infinite(feed,sen,mk,step,spacer){
@@ -184,22 +205,28 @@ let pre0=-1;function pre(i){const bt=Math.floor(i/300)+1;if(bt<=pre0)return;pre0
 /* ---------- views ---------- */
 const jmBanner=()=>new Date().getDay()===5?`<div class="jb"><div class="ar" lang="ar" dir="rtl">جُمُعَة مُبَارَكَة</div><h2>${t('jm')}</h2><cite>${t('fri')}</cite></div>`:'';
 function homeFeedItem(i){
- // Keep the home stream intentionally mixed: four generated posts, then a
- // profile discovery card. Both sequences advance forever and stay deterministic.
- if(i%5n===4n){
-  const profileNumber=(i/5n)*3n+2n;
-  return `<div class="stream-kicker">✦ PROFILE DISCOVERY</div>${profCard(prof(profileNumber))}`;
+ // Each eight-item block contains six generated story posts and two profile
+ // discoveries, but their positions are shuffled deterministically. This
+ // creates a visibly mixed infinite feed without random reload-to-reload jumps.
+ const block=i/8n,slot=Number(i%8n);
+ const a=BigInt(seedOf(block,'home-profile-a')%8);
+ const z=(a+1n+BigInt(seedOf(block,'home-profile-b')%7))%8n;
+ const first=a<z?a:z,second=a<z?z:a;
+ if(BigInt(slot)===first||BigInt(slot)===second){
+  const ordinal=block*2n+(BigInt(slot)===first?1n:2n);
+  return `<div class="stream-kicker">✦ PROFILE DISCOVERY</div>${profCard(prof(ordinal-1n))}`;
  }
- const postNumber=i-(i/5n);
- const kind=postNumber%11n===5n?900000+Number(postNumber%7n):Math.floor(R(seedOf(postNumber,99))*30);
- return card(postNumber,kind);
+ const actorIndex=10n**20n+i*10000000000n+BigInt(seedOf(i,'home-actor'));
+ const actor=prof(actorIndex),kindRoll=R(seedOf(i,'home-post-type'));
+ const kind=kindRoll()<.18?900000+Math.floor(kindRoll()*7):Math.floor(kindRoll()*30);
+ return card(actor.n,kind,actor);
 }
 function feedView(){app.className='';app.innerHTML=`${jmBanner()}<div class="hero">${t('tag')}</div><div class="feed-intro">A living stream of people, moments and stories — generated endlessly.</div><div id="sp"></div><div id="fd"></div><div id="sn" style="height:4px"></div>`;
 const f=infinite($('#fd'),$('#sn'),homeFeedItem,12,$('#sp'));stop=f.stop;
 }
 const bioOf=p=>b(BIO[p.bio]).replace('{p}',b(p.pr)).replace(/\{c\}/g,b(p.city)+', '+b(p.co)).replace('{a}',b(p.i[0])).replace('{b}',b(p.i[1]));
 const profileHref=p=>`#/p/${p.id}${p.customQuery?`?q=${encodeURIComponent(p.customQuery)}`:p.legacy?'?legacy=1':''}`;
-const profCard=p=>`<a class="card pc" href="${profileHref(p)}">${av(p,56)}<span><b>${p.name}</b><small>@${p.un} · ${b(p.pr)} · ${b(p.city)}, ${b(p.co)}</small><small class="pid">${p.custom?'CUSTOM PROFILE':'PROFILE #'+(p.n+1n).toString()} · ID · ${p.id}</small><em>${bioOf(p)}</em></span></a>`;
+const profCard=p=>`<a class="card pc" href="${profileHref(p)}">${av(p,56)}<span><b>${esc(p.name)}</b><small>@${esc(p.un)} · ${b(p.pr)} · ${b(p.city)}, ${b(p.co)}</small><small class="pid">${p.custom?'CUSTOM PROFILE':'PROFILE #'+(p.n+1n).toString()} · ID · ${p.id}</small><em>${bioOf(p)}</em></span></a>`;
 
 /* Deterministic catch-all profiles make every non-empty search useful.
    The search phrase is hashed into a stable, very large BigInt index, then
@@ -298,16 +325,18 @@ function searchProfiles(raw,limit=8){
  const query=normSearch(original.replace(/^@/,''));
  if(!query)return [customProfileFromQuery(original)];
 
- // A permanent numeric ID is exact. Short numeric input is a 1-based profile number.
- if(/^\d+$/.test(original)){
-  const customQuery=decodeCustomProfileId(original);
+ // A permanent numeric ID is exact. Short numbers and #/profile/id prefixes
+ // resolve as 1-based profile ordinals; BigInt keeps arbitrarily long values exact.
+ const numericToken=numericSearchToken(original);
+ if(numericToken!==null){
+  const customQuery=decodeCustomProfileId(numericToken);
   if(customQuery!==null)return [customProfileFromQuery(customQuery)];
-  const legacyIndex=decodeProfileId(original);
+  const legacyIndex=decodeProfileId(numericToken);
   if(legacyIndex!==null&&legacyIndex>=CUSTOM_OFFSET){
-   const oldQuery=readLegacyCustomAlias(original);
-   if(oldQuery){const oldProfile=customProfileFromQuery(oldQuery);return [{...oldProfile,id:original,legacyCustomId:true}]}
+   const oldQuery=readLegacyCustomAlias(numericToken);
+   if(oldQuery){const oldProfile=customProfileFromQuery(oldQuery);return [{...oldProfile,id:numericToken,legacyCustomId:true}]}
   }
-  const index=numericQueryIndex(original);
+  const index=numericQueryIndex(numericToken);
   return index===null?[]:[prof(index)];
  }
 
@@ -385,12 +414,12 @@ function profView(id,customQuery='',legacy=false){
  if(!p&&n>=0n)p=legacy?(legacyProf(n)||prof(n)):prof(n);
  if(!p){app.innerHTML=`<p class="hero">${t('nf')}</p>`;return}
  app.className='wide';const cv={s:p.cs,h:p.ch,x:p.cx};
-app.innerHTML=`<div class="cv">${art(cv)}</div><section class="pf">${av(p,104)}<h1>${p.name}</h1><div>@${p.un}</div><div class="idc">${t('id')}: ${p.id}</div>
+app.innerHTML=`<div class="cv">${art(cv)}</div><section class="pf">${av(p,104)}<h1>${esc(p.name)}</h1><div>@${esc(p.un)}</div><div class="idc">${t('id')}: ${p.id}</div>
 <p class="txt">${bioOf(p)}</p>
 <div class="chips"><span>${b(p.co)}</span><span>${b(p.city)}</span><span>${t('age')} ${p.age}</span><span>${b(p.pr)}</span>${p.i.map(x=>`<span>${b(x)}</span>`).join('')}</div></section>
 <div class="tabs">${['timeline','photos','videos','audio'].map((k,i)=>`<button data-a="tab" data-t="${k}" class="${i?'':'on'}">${t(k)}</button>`).join('')}</div><div id="pane" style="max-width:620px;margin:auto"></div>`;
 const pane=$('#pane');window.tabTo=k=>{stop();document.querySelectorAll('.tabs button').forEach(e=>e.classList.toggle('on',e.dataset.t===k));
-if(k==='timeline'){pane.innerHTML='<div id="fd"></div><div id="sn" style="height:4px"></div>';stop=infinite($('#fd'),$('#sn'),i=>card(n,i,p),8).stop;return}
+if(k==='timeline'){pane.innerHTML='<div class="timeline-meta">✦ COMMUNITY TIMELINE · MIXED AUTHORS · CONTINUES AS YOU SCROLL</div><div id="psp"></div><div id="fd"></div><div id="sn" style="height:4px"></div>';stop=infinite($('#fd'),$('#sn'),i=>profileTimelineItem(p,i),8,$('#psp')).stop;return}
 let h='';for(let i=0;i<80;i++){const q=post(n,i);if(k==='audio'&&q.au)h+=`<div class="card">${wave(q,q.au)}<small>${t('voice')}</small></div>`;
 else if(k!=='audio')q.m.forEach((m,j)=>{if((k==='photos')===(m.kd==='i'))h+=`<div class="mi" data-a="vw" data-n="${n}" data-k="${i}" data-i="${j}">${art(m,m.kd==='v'?'vid':'')}${m.kd==='v'?`<span class="pb">▶ ${dur(m.d)}</span>`:''}</div>`})}
 pane.innerHTML=k==='audio'?h:`<div class="gal">${h}</div>`};tabTo('timeline')}

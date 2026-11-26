@@ -9,7 +9,7 @@ const searchEnd = source.indexOf('function profilesView(', searchStart);
 assert(start >= 0 && end > start && searchStart > end && searchEnd > searchStart,
   'Could not find the profile/search engine sections');
 const core = source.slice(start, end) + '\n' + source.slice(searchStart, searchEnd) +
-  '\n;globalThis.testAPI={prof,idOf,nOf,decodeProfileId,numericQueryIndex,searchProfiles,IDENTITY_CYCLE,IDENTITY_COUNT,customIndexFor,customProfileFromQuery,profileHref,legacyProf,customIdFor,decodeCustomProfileId,legacyCustomIndexFor,decodeCustomIndex,legacyCustomAliasMemory};';
+  '\n;globalThis.testAPI={prof,idOf,nOf,decodeProfileId,numericQueryIndex,numericSearchToken,searchProfiles,IDENTITY_CYCLE,IDENTITY_COUNT,customIndexFor,customProfileFromQuery,profileHref,legacyProf,customIdFor,decodeCustomProfileId,legacyCustomIndexFor,decodeCustomIndex,legacyCustomAliasMemory,profileTimelineActor,profileTimelineItem};';
 const localStore=new Map([['nurjummath-language','en']]);
 const sandbox = {localStorage:{getItem:key=>localStore.get(key)||null,setItem:(key,value)=>localStore.set(key,String(value))}, console, BigInt, Map, Math, Number, String, Array, Object, Date, URLSearchParams, TextEncoder, TextDecoder, Uint8Array};
 vm.runInNewContext(core, sandbox, {timeout:20000});
@@ -24,6 +24,18 @@ for(let value=1n;value<=4n;value++){
  check(results[0].n===value-1n,`Numeric ${value} did not resolve to profile #${value}`);
  check(results[0].id===api.idOf(value-1n),`Numeric ${value} returned wrong exact profile ID`);
 }
+// Sequential profile numbers work well beyond the first few cards.
+for(let value=5n;value<=5000n;value+=1n){
+ const found=api.searchProfiles(value.toString(),1)[0];
+ check(found&&found.n===value-1n&&found.id===api.idOf(value-1n),`Numeric ordinal failed at ${value}`);
+}
+for(const token of ['#101','profile 101','user 101','id: 101']){
+ const found=api.searchProfiles(token,1)[0];
+ check(found&&found.n===100n,`Prefixed numeric lookup failed for ${token}`);
+}
+const hugeOrdinal=(10n**150n)+123456789n;
+const hugeOrdinalProfile=api.searchProfiles(hugeOrdinal.toString(),1)[0];
+check(hugeOrdinalProfile.n===hugeOrdinal-1n, '150-digit ordinal search lost precision');
 // Zero remains a harmless alias for profile #1.
 check(api.searchProfiles('0',1)[0].n===0n,'Numeric zero alias failed');
 
@@ -117,7 +129,7 @@ check(api.searchProfiles('@',1).length===1,'Lone @ should still produce a profil
 // Exact username casing and whitespace are tolerated.
 const sample=api.prof(15n);
 check(api.searchProfiles(`  @${sample.un.toUpperCase()}  `,1)[0].id===sample.id,'Case/whitespace username lookup failed');
-// Homepage feed regression: generated posts and profile cards alternate forever.
+// Homepage feed: every block has a shuffled mix of six posts and two profiles.
 const feedStart=source.indexOf('function homeFeedItem(');
 const feedEnd=source.indexOf('function feedView(',feedStart);
 check(feedStart>=0&&feedEnd>feedStart,'Mixed homepage feed generator is missing');
@@ -125,22 +137,33 @@ const feedSandbox={BigInt,Math,Number,String};
 vm.runInNewContext(
   `const card=()=>'<article class=\"post\"></article>';`+
   `const prof=n=>({n});const profCard=()=>'<a class=\"profile\"></a>';`+
-  `const seedOf=()=>1;const R=()=>()=>0;`+
+  `const seedOf=(...x)=>x.join('').length*12345;const R=()=>()=>0.37;`+
   source.slice(feedStart,feedEnd)+
-  `;globalThis.items=Array.from({length:20},(_,i)=>homeFeedItem(BigInt(i)));`,
+  `;globalThis.items=Array.from({length:80},(_,i)=>homeFeedItem(BigInt(i)));`,
   feedSandbox,{timeout:20000});
-check(feedSandbox.items.filter(x=>x.includes('class=\"post\"')).length===16,
- 'Mixed feed should include four posts for each profile discovery');
-check(feedSandbox.items.filter(x=>x.includes('class=\"profile\"')).length===4,
- 'Mixed feed should include an infinite profile discovery item');
+check(feedSandbox.items.filter(x=>x.includes('class=\"post\"')).length===60,
+ 'Mixed feed should include six posts per eight-item block');
+check(feedSandbox.items.filter(x=>x.includes('class=\"profile\"')).length===20,
+ 'Mixed feed should include two profile cards per eight-item block');
+check(new Set(feedSandbox.items.map(x=>x.includes('class=\"profile\"')?'P':'S')).size===2,
+ 'Homepage should contain both posts and profile discoveries');
+
+// A profile timeline mixes the owner with multiple other deterministic actors.
+const timelineOwner=api.prof(77n);
+const timelineActors=Array.from({length:100},(_,i)=>api.profileTimelineActor(timelineOwner,BigInt(i)));
+check(timelineActors.some(x=>x.id===timelineOwner.id),'Timeline should include posts by the profile owner');
+check(timelineActors.some(x=>x.id!==timelineOwner.id),'Timeline should include other actors');
+check(new Set(timelineActors.map(x=>x.id)).size>50,'Timeline authors should appear in a randomized order, not one repeated actor');
+check(api.profileTimelineActor(timelineOwner,17n).id===api.profileTimelineActor(timelineOwner,17n).id,'Timeline author sequence must be deterministic');
 
 console.log(JSON.stringify({
  identityCombinations:api.IDENTITY_CYCLE.length,
- ordinalSearch:['1','2','3','4'],
+ ordinalSearch:['1–5000', '#101', 'profile 101', '150-digit ordinal'],
  arbitraryQueries:arbitrary.length,
  hugeIDLengths:hugeIndexes.map(n=>api.idOf(n).length),
- mixedFeedItems:20,
- feedPosts:16,
- feedProfileCards:4,
+ testedMixedFeedItems:80,
+ feedPosts:60,
+ feedProfileCards:20,
+ testedProfileTimelineAuthors:100,
  tests:'PASS'
 },null,2));
