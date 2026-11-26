@@ -98,3 +98,6 @@ small,cite,.acts{color:var(--muted)}
 button{accent-color:var(--teal)}
 #ft{color:#79958b}
 @media(max-width:640px){#top{gap:8px;padding:10px 12px}.logo{letter-spacing:.08em;font-size:14px}.sb{min-width:0}.sb input{min-width:0;width:100%;font-size:14px}nav{gap:10px}.card{border-radius:16px}.jb{margin:12px;border-radius:18px}}
+
+/* Exact IDs remain readable in search results without expanding the search box. */
+.pc .pid,.sx .sid{display:block;font:10px/1.35 ui-monospace,SFMono-Regular,Consolas,monospace;color:#90aaa1;overflow-wrap:anywhere;word-break:break-word;margin-top:3px;letter-spacing:.01em}

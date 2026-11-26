@@ -1,17 +1,44 @@
 'use strict';
 const $=s=>document.querySelector(s),app=$('#app');
-/* ---------- IDs: exact string/BigInt, never Number ---------- */
-const BASE=10n**17n,MUL=982451653n;
+/* ---------- Exact profile identifiers ----------
+   IDs are decimal strings on the wire and BigInts internally. No profile ID
+   is ever converted to Number, parseInt, or parseFloat.
+*/
+const BASE=10n**17n,MUL=982451653n,ID_WIDTH=BASE.toString().length;
 const idOf=n=>(BASE+BigInt(n)*MUL).toString();
-const nOf=s=>{
- if(!/^\d+$/.test(s)) return -1n;
- try {
-  const value=BigInt(s),delta=value-BASE;
-  if(delta<0n||delta%MUL!==0n)return -1n;
-  return delta/MUL;
- }catch{return -1n}
-};
+function decodeProfileId(value){
+ const s=String(value);
+ if(!/^\d+$/.test(s))return null;
+ try{
+  const v=BigInt(s),delta=v-BASE;
+  if(delta<0n||delta%MUL!==0n)return null;
+  const n=delta/MUL;
+  // Reject leading zeroes/non-canonical strings: the visible ID must match exactly.
+  return idOf(n)===s?n:null;
+ }catch{return null}
+}
+const nOf=s=>decodeProfileId(s)??-1n;
+function numericQueryIndex(s){
+ s=String(s).trim();
+ const byId=decodeProfileId(s);
+ if(byId!==null)return byId;
+ // Short numeric input is also accepted as the profile's zero-based sequence index.
+ // Long input is treated strictly as a permanent ID, never guessed as an index.
+ if(/^\d+$/.test(s)&&s.length<ID_WIDTH){try{return BigInt(s)}catch{}}
+ return null;
+}
 const seedOf=(...parts)=>{let h=2166136261;for(const ch of parts.join('|')){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
+const normSearch=s=>String(s).normalize('NFKD').replace(/[\u0300-\u036f\u064B-\u065F\u0670]/g,'').toLocaleLowerCase().trim().replace(/\s+/g,' ');
+function parseBase36BigInt(s){
+ if(!/^[0-9a-z]+$/i.test(s))return null;
+ let out=0n;
+ for(const c of s.toLowerCase()){
+  const code=c.charCodeAt(0),v=code>=48&&code<=57?code-48:code-87;
+  if(v<0||v>=36)return null;
+  out=out*36n+BigInt(v);
+ }
+ return out;
+}
 const R=s=>{let a=s>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
 const pk=(r,a)=>a[Math.floor(r()*a.length)],ri=(r,a,b)=>a+Math.floor(r()*(b-a+1));
 const sp=a=>a.split(';').map(x=>x.split('|'));
@@ -21,6 +48,30 @@ const CU=[
 {m:'Rahim,Tariq,Imran,Farhan,Sakib,Anis',f:'Fatima,Nusrat,Sadia,Ayesha,Tasnim,Rukhsana',s:'Rahman,Hossain,Khan,Chowdhury,Siddiqui,Ahmed',co:[['Bangladesh|بنغلاديش','Dhaka|داكا;Sylhet|سيلهت'],['Pakistan|باكستان','Lahore|لاهور;Karachi|كراتشي']]},
 {m:'Ahmad,Irfan,Hakim,Syafiq,Fikri,Zaki',f:'Aisyah,Siti,Aminah,Farah,Nadia,Husna',s:'Hidayat,Ismail,Rahim,Abdullah,Saputra',co:[['Malaysia|ماليزيا','Kuala Lumpur|كوالالمبور;Penang|بينانغ'],['Indonesia|إندونيسيا','Jakarta|جاكرتا;Bandung|باندونغ']]},
 {m:'Mamadou,Ibrahim,Abdi,Usman,Cheikh,Bilal',f:'Fatou,Amina,Halima,Khadija,Aissatou,Sumaya',s:'Diallo,Ndiaye,Bello,Warsame,Sow,Camara',co:[['Senegal|السنغال','Dakar|داكار;Touba|طوبى'],['Nigeria|نيجيريا','Kano|كانو;Abuja|أبوجا'],['Somalia|الصومال','Mogadishu|مقديشو;Hargeisa|هرجيسا']]}];
+/* Every configured first-name + family-name pairing is assigned one stable
+   profile index in the first cycle. A seeded shuffle keeps the feed varied,
+   while the finite catalog makes exact/partial name search exhaustive.
+*/
+const IDENTITY_CYCLE=[];
+CU.forEach((culture,ci)=>{
+ let localSlot=0;
+ for(const g of ['m','f']){
+  for(const fn of culture[g].split(',')){
+   for(const sn of culture.s.split(',')){
+    const handle=(fn+'.'+sn).normalize('NFD').replace(/[^A-Za-z.]/g,'').toLowerCase();
+    IDENTITY_CYCLE.push({ci,g,fn,sn,handle,localSlot:localSlot++});
+   }
+  }
+ }
+});
+const identityShuffle=R(0x4e55524a);
+for(let i=IDENTITY_CYCLE.length-1;i>0;i--){
+ const j=Math.floor(identityShuffle()*(i+1));
+ [IDENTITY_CYCLE[i],IDENTITY_CYCLE[j]]=[IDENTITY_CYCLE[j],IDENTITY_CYCLE[i]];
+}
+IDENTITY_CYCLE.forEach((identity,slot)=>identity.slot=BigInt(slot));
+const IDENTITY_COUNT=BigInt(IDENTITY_CYCLE.length);
+
 const PR=sp('Physician|طبيب;Architect|مهندس معماري;Teacher|معلم;Photographer|مصور;Chef|طاهٍ;Software Engineer|مهندس برمجيات;Calligrapher|خطاط;Pharmacist|صيدلاني;Travel Writer|كاتب رحلات;Gardener|بستاني;Journalist|صحفي;Carpenter|نجار;Librarian|أمين مكتبة;Graphic Designer|مصمم جرافيك');
 const IN=sp('calligraphy|الخط العربي;hiking|المشي في الطبيعة;reading|القراءة;gardening|البستنة;coffee|القهوة;astronomy|الفلك;cooking|الطبخ;poetry|الشعر;architecture|العمارة;travel|السفر;tea|الشاي;volunteering|العمل التطوعي');
 const BIO=[['{p} from {c}. Lover of {a} and {b}.','{p} من {c}. أحب {a} و{b}.'],['Quiet mornings, {a}, and long walks in {c}.','صباحات هادئة، و{a}، ومشاوير طويلة في {c}.'],['{p} by day, {a} enthusiast by night. {c}.','{p} نهارًا، ومحب لـ{a} ليلًا. {c}.'],['Collecting small joys: {a}, {b}. Based in {c}.','أجمع الأفراح الصغيرة: {a}، {b}. من {c}.']];
@@ -35,13 +86,25 @@ ar:{tag:'كون واحد. ملفات لا نهائية. نور لا ينقطع.'
 let L=localStorage.getItem('nurjummath-language')||'en';const li=()=>L==='ar'?1:0,t=k=>T[L][k],b=p=>p[li()];
 /* ---------- profiles & posts ---------- */
 const cache=new Map();
-function prof(n){let p=cache.get(n);if(p)return p;const r=R(seedOf(n,17)),cu=pk(r,CU),g=r()<.5?'m':'f';
-const fn=pk(r,cu[g].split(',')),sn=pk(r,cu.s.split(',')),co=pk(r,cu.co),city=pk(r,sp(co[1])),pr=pk(r,PR);
-const i1=pk(r,IN);let i2=pk(r,IN);if(i2===i1)i2=IN[(IN.indexOf(i1)+1)%IN.length];
-const un=(fn+'.'+sn).normalize('NFD').replace(/[^A-Za-z.]/g,'').toLowerCase()+'.'+n.toString(36);
-p={n,id:idOf(n),g,fn,name:fn+' '+sn,un,co:sp(co[0])[0],city,pr,i:[i1,i2],age:ri(r,19,58),bio:Math.floor(r()*BIO.length),
-h:g==='m'?ri(r,150,185):ri(r,160,200),h2:g==='m'?ri(r,172,190):ri(r,36,48),cs:Math.floor(r()*6),ch:ri(r,150,200),cx:ri(r,20,70)};
-if(cache.size>20000)cache.clear();cache.set(n,p);return p}
+function prof(n){
+ n=BigInt(n);
+ let p=cache.get(n);if(p)return p;
+ // Every profile's searchable identity fields repeat through a finite, fully
+ // enumerated catalogue. The numeric ID and username remain unique forever.
+ const template=n%IDENTITY_COUNT;
+ const identity=IDENTITY_CYCLE[Number(template)],cu=CU[identity.ci];
+ const r=R(seedOf(template,17));
+ const g=identity.g,fn=identity.fn,sn=identity.sn;
+ const co=cu.co[identity.localSlot%cu.co.length];
+ const cities=sp(co[1]);
+ const city=cities[Math.floor(identity.localSlot/cu.co.length)%cities.length];
+ const pr=PR[identity.localSlot%PR.length];
+ const i1=IN[identity.localSlot%IN.length];
+ const i2=IN[(identity.localSlot+1)%IN.length];
+ const un=identity.handle+'.'+n.toString(36);
+ p={n,id:idOf(n),g,fn,name:fn+' '+sn,un,co:sp(co[0])[0],city,pr,i:[i1,i2],age:ri(r,19,58),bio:Math.floor(r()*BIO.length),
+ h:g==='m'?ri(r,150,185):ri(r,160,200),h2:g==='m'?ri(r,172,190):ri(r,36,48),cs:Math.floor(r()*6),ch:ri(r,150,200),cx:ri(r,20,70)};
+ if(cache.size>20000)cache.clear();cache.set(n,p);return p}
 const T0=Math.floor(Date.now()/864e5)*864e5;
 function post(n,k){const r=R(seedOf(n,k,3)),F=k>=900000;
 const ty=F?'islamic':pk(r,['p1','p1','pN','v1','vN','pt','pt','vt','au','tx','tx','pv','mx','islamic']);
@@ -107,42 +170,65 @@ function feedView(){app.className='';app.innerHTML=`${jmBanner()}<div class="her
 const f=infinite($('#fd'),$('#sn'),i=>card(i,i%11n===5n?900000+Number(i%7n):Math.floor(R(seedOf(i,99))*30)),12,$('#sp'));stop=f.stop;
 }
 const bioOf=p=>b(BIO[p.bio]).replace('{p}',b(p.pr)).replace(/\{c\}/g,b(p.city)+', '+b(p.co)).replace('{a}',b(p.i[0])).replace('{b}',b(p.i[1]));
-const profCard=p=>`<a class="card pc" href="#/p/${p.id}">${av(p,56)}<span><b>${p.name}</b><small>@${p.un} · ${b(p.pr)} · ${b(p.city)}, ${b(p.co)}</small><em>${bioOf(p)}</em></span></a>`;
+const profCard=p=>`<a class="card pc" href="#/p/${p.id}">${av(p,56)}<span><b>${p.name}</b><small>@${p.un} · ${b(p.pr)} · ${b(p.city)}, ${b(p.co)}</small><small class="pid">ID · ${p.id}</small><em>${bioOf(p)}</em></span></a>`;
+function searchProfiles(raw,limit=8){
+ const original=String(raw||'').trim();
+ if(!original)return [];
+ const query=normSearch(original.replace(/^@/,''));
+ if(!query)return [];
+ if(/^\d+$/.test(original)){
+  const index=numericQueryIndex(original);
+  return index===null?[]:[prof(index)];
+ }
+ // An exact username carries its profile index in a base-36 suffix.
+ // This resolves even profiles with IDs far beyond Number's safe range.
+ if(original.startsWith('@')||query.includes('.')){
+  const dot=query.lastIndexOf('.');
+  if(dot>0){
+   const index=parseBase36BigInt(query.slice(dot+1));
+   if(index!==null){
+    const candidate=prof(index);
+    if(normSearch(candidate.un)===query)return [candidate];
+   }
+  }
+ }
+ const exact=[],partial=[];
+ const terms=query.split(/\s+/).filter(Boolean);
+ for(const identity of IDENTITY_CYCLE){
+  const name=normSearch(identity.fn+' '+identity.sn);
+  const handle=normSearch(identity.handle);
+  const p=prof(identity.slot);
+  // A search can span multiple profile fields, for example a name plus city.
+  const fields=[name,handle,normSearch(p.un),normSearch(p.co.join(' ')),
+   normSearch(p.city.join(' ')),normSearch(p.pr.join(' ')),
+   ...p.i.map(value=>normSearch(value.join(' ')))];
+  if(name===query||handle===query)exact.push(p);
+  else if(terms.every(term=>fields.some(value=>value.includes(term))))partial.push(p);
+ }
+ return exact.concat(partial).slice(0,limit);
+}
 function profilesView(q0){
  app.className='';
- app.innerHTML=`<div class="hero">${t('tag')}</div><input id="pq" class="pq" type="search" autocomplete="off" placeholder="${t('pq')}" value="${q0.replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"><div id="sp"></div><div id="fd"></div><div id="sn" style="height:4px"></div>`;
+ app.innerHTML=`<div class="hero">${t('tag')}</div><input id="pq" class="pq" type="search" autocomplete="off" spellcheck="false" placeholder="${t('pq')}" value="${String(q0).replace(/&/g,'&amp;').replace(/\"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}"><div id="fd"></div>`;
+ const input=$('#pq'),feed=$('#fd');
  let generation=0;
- const go=q=>{
-  const token=++generation;stop=()=>{generation++};
-  $('#fd').innerHTML='';$('#sp').style.height='0';
-  q=q.trim().toLocaleLowerCase().replace(/^@/,'');
-  if(!q){stop=infinite($('#fd'),$('#sn'),i=>profCard(prof(i)),12,$('#sp')).stop;return}
-  if(/^\d+$/.test(q)){
-   const n=nOf(q);
-   $('#fd').innerHTML=n>=0n?profCard(prof(n)):`<p class="hero">${t('none')}</p>`;
+ const render=q=>{
+  const token=++generation;
+  stop();stop=()=>{};
+  feed.innerHTML='';
+  if(!q.trim()){
+   feed.innerHTML='<div id="sp"></div><div id="directory"></div><div id="sn" style="height:4px"></div>';
+   const f=infinite($('#directory'),$('#sn'),i=>profCard(prof(i)),12,$('#sp'));
+   stop=f.stop;
    return;
   }
-  let cursor=0n,found=0;
-  const scan=()=>{
-   if(token!==generation)return;
-   let batch=[];
-   // Small slices keep typing and scrolling responsive on low-end phones.
-   const until=cursor+450n;
-   for(;cursor<until && batch.length<8;cursor++){
-    const p=prof(cursor);
-    const hay=(p.name+' '+p.un+' '+p.co.join(' ')+' '+p.pr.join(' ')+' '+p.city.join(' ')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase();
-    const needle=q.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-    if(hay.includes(needle)){batch.push(profCard(p));found++}
-   }
-   if(batch.length)$('#fd').insertAdjacentHTML('beforeend',batch.join(''));
-   if(found<8){
-    (window.requestIdleCallback||((fn)=>setTimeout(fn,0)))(scan,{timeout:120});
-   }
-  };
-  scan();
+  const results=searchProfiles(q,40);
+  if(token!==generation)return;
+  feed.innerHTML=results.length?results.map(profCard).join(''):`<p class="hero">${t('none')}</p>`;
  };
- go(q0);let tm;
- $('#pq').oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>go(e.target.value),220)};
+ render(q0);
+ let timer;
+ input.oninput=e=>{clearTimeout(timer);timer=setTimeout(()=>render(e.target.value),100)};
 }
 function profView(id){const n=nOf(id);if(n<0n){app.innerHTML=`<p class="hero">${t('nf')}</p>`;return}
 const p=prof(n);app.className='wide';const cv={s:p.cs,h:p.ch,x:p.cx};
@@ -173,35 +259,24 @@ else if(d.a==='nv'){const q=post(V.n,V.k);view(V.n,V.k,(V.i+ +d.d+q.m.length)%q.
 else if(d.a==='tab')tabTo(d.t)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#vw').hidden=true});
 $('#lg').onclick=()=>{L=L==='ar'?'en':'ar';localStorage.setItem('nurjummath-language',L);route()};
-/* ---------- search (exact ID string match) ---------- */
-let tm;$('#q').oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>search(e.target.value.trim()),180)};
-$('#q').onkeydown=e=>{if(e.key==='Enter'){$('#sr').hidden=true;location.hash='#/profiles/'+encodeURIComponent(e.target.value.trim())}};
-let searchToken=0;
-function search(s){
- const sr=$('#sr'),token=++searchToken;
- if(!s){sr.hidden=true;return}
- if(/^\d+$/.test(s)){
-  const n=nOf(s),res=n>=0n?[prof(n)]:[];
-  sr.hidden=false;sr.innerHTML=res.length?res.map(p=>`<a class="sx" href="#/p/${p.id}">${av(p,34)}<span>${p.name}<small>@${p.un} · ${b(p.pr)} · ${b(p.co)}</small></span></a>`).join(''):`<div class="sx">${t('none')}</div>`;
-  return;
+/* ---------- shared, deterministic search ---------- */
+let tm,searchToken=0;
+$('#q').oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>search(e.target.value.trim()),100)};
+$('#q').onkeydown=e=>{
+ if(e.key==='Enter'){
+  const value=e.target.value.trim();
+  if(!value)return;
+  $('#sr').hidden=true;
+  location.hash='#/profiles/'+encodeURIComponent(value);
  }
- const q=s.toLocaleLowerCase().replace(/^@/,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
- let cursor=0n,res=[];
- sr.hidden=false;sr.innerHTML=`<div class="sx">${t('pq')}</div>`;
- const scan=()=>{
-  if(token!==searchToken)return;
-  const stopAt=cursor+500n;
-  for(;cursor<stopAt&&res.length<8;cursor++){
-   const p=prof(cursor);
-   const hay=(p.name+' '+p.un+' '+p.co.join(' ')+' '+p.pr.join(' ')+' '+p.city.join(' ')).toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-   if(hay.includes(q))res.push(p);
-  }
-  if(res.length){
-   sr.innerHTML=res.map(p=>`<a class="sx" href="#/p/${p.id}">${av(p,34)}<span>${p.name}<small>@${p.un} · ${b(p.pr)} · ${b(p.co)}</small></span></a>`).join('');
-  }
-  if(res.length<8)(window.requestIdleCallback||((fn)=>setTimeout(fn,0)))(scan,{timeout:100});
- };
- scan();
+};
+function search(value){
+ const sr=$('#sr'),token=++searchToken;
+ if(!value){sr.hidden=true;sr.innerHTML='';return}
+ const results=searchProfiles(value,8);
+ if(token!==searchToken)return;
+ sr.hidden=false;
+ sr.innerHTML=results.length?results.map(p=>`<a class="sx" href="#/p/${p.id}">${av(p,34)}<span>${p.name}<small>@${p.un} · ${b(p.pr)} · ${b(p.co)}</small><small class="sid">ID · ${p.id}</small></span></a>`).join(''):`<div class="sx">${t('none')}</div>`;
 }
 addEventListener('hashchange',route);
 idb('get','batch0').then(()=>idb('put','visit',Date.now()));
