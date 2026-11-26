@@ -19,10 +19,14 @@ function decodeProfileId(value){
 }
 const nOf=s=>decodeProfileId(s)??-1n;
 function numericSearchToken(raw){
- const s=String(raw).trim();
+ const s=String(raw).normalize('NFKC').trim();
  if(/^\d+$/.test(s))return s;
- const m=s.match(/^(?:#|(?:profile|user|id)\s*[:#]?\s*)(\d+)$/i);
- return m?m[1]:null;
+ // Accept the exact label printed on profile cards as well as common variants:
+ // "Profile ID:1", "Profile ID: 1", "Profile ID #1", "profile 1", "id:1".
+ const prefixed=s.match(/^(?:(?:profile\s+)?id|profile|user)\s*[:#]?\s*(?:#\s*)?(\d+)$/i);
+ if(prefixed)return prefixed[1];
+ const hash=s.match(/^#\s*(\d+)$/);
+ return hash?hash[1]:null;
 }
 function numericQueryIndex(s){
  s=String(s).trim();
@@ -88,8 +92,8 @@ const ISL=[
 {ar:'فَاذْكُرُونِي أَذْكُرْكُمْ',en:'So remember Me; I will remember you.',ref:['Quran 2:152','القرآن الكريم 2:152']},
 {ar:'يَا أَيُّهَا الَّذِينَ آمَنُوا إِذَا نُودِيَ لِلصَّلَاةِ مِن يَوْمِ الْجُمُعَةِ فَاسْعَوْا إِلَىٰ ذِكْرِ اللَّهِ وَذَرُوا الْبَيْعَ',en:'O you who have believed, when the call is made for prayer on the day of Jumu\u2019ah, then proceed to the remembrance of Allah and leave trade.',ref:['Quran 62:9','القرآن الكريم 62:9']},
 {ar:'خَيْرُ يَوْمٍ طَلَعَتْ عَلَيْهِ الشَّمْسُ يَوْمُ الْجُمُعَةِ',en:'The best day on which the sun has risen is Friday.',ref:['Sahih Muslim 854','صحيح مسلم 854']}];
-const T={en:{tag:'ONE UNIVERSE · INFINITE PROFILES · ENDLESS LIGHT',search:'Search ID, username, name, country, profession',jummah:'Jummah',profiles:'Profiles',pq:'Search all profiles, endlessly…',end:'Searching the generated universe…',photos:'Photos',videos:'Videos',audio:'Audio',timeline:'Timeline',none:'No match',jm:'Jummah Mubarak',age:'Age',id:'Profile ID',voice:'Voice note',nf:'Profile not found',posts:'posts',fri:'May your Friday be filled with light and peace.',loc:'Check your local mosque for Jummah prayer time.',note:'All profiles, posts and media are fictional and generated locally. Visuals are CSS artwork; video and audio playback is simulated.'},
-ar:{tag:'كون واحد. ملفات لا نهائية. نور لا ينقطع.',search:'ابحث بالمعرّف أو الاسم أو البلد أو المهنة',jummah:'الجمعة',profiles:'الملفات',pq:'ابحث في جميع الملفات بلا نهاية…',end:'جارٍ البحث في عالم الملفات…',photos:'الصور',videos:'الفيديو',audio:'الصوت',timeline:'المنشورات',none:'لا نتائج',jm:'جمعة مباركة',age:'العمر',id:'معرّف الملف',voice:'رسالة صوتية',nf:'الملف غير موجود',posts:'منشور',fri:'جمعة مباركة مليئة بالنور والسلام.',loc:'راجع مسجدك المحلي لمعرفة وقت صلاة الجمعة.',note:'جميع الملفات والمنشورات والوسائط خيالية ومولَّدة محليًا. المرئيات رسومات CSS، وتشغيل الفيديو والصوت محاكاة.'}};
+const T={en:{tag:'ONE UNIVERSE · INFINITE PROFILES · ENDLESS LIGHT',search:'Search Profile ID:1, username, name, country, profession',jummah:'Jummah',profiles:'Profiles',pq:'Search all profiles, endlessly…',end:'Searching the generated universe…',photos:'Photos',videos:'Videos',audio:'Audio',timeline:'Timeline',none:'No match',jm:'Jummah Mubarak',age:'Age',id:'Profile ID',voice:'Voice note',nf:'Profile not found',posts:'posts',fri:'May your Friday be filled with light and peace.',loc:'Check your local mosque for Jummah prayer time.',note:'All profiles, posts and media are fictional and generated locally. Visuals are CSS artwork; video and audio playback is simulated.'},
+ar:{tag:'كون واحد. ملفات لا نهائية. نور لا ينقطع.',search:'ابحث بالمعرّف أو اسم المستخدم أو الاسم أو البلد',jummah:'الجمعة',profiles:'الملفات',pq:'ابحث في جميع الملفات بلا نهاية…',end:'جارٍ البحث في عالم الملفات…',photos:'الصور',videos:'الفيديو',audio:'الصوت',timeline:'المنشورات',none:'لا نتائج',jm:'جمعة مباركة',age:'العمر',id:'معرّف الملف',voice:'رسالة صوتية',nf:'الملف غير موجود',posts:'منشور',fri:'جمعة مباركة مليئة بالنور والسلام.',loc:'راجع مسجدك المحلي لمعرفة وقت صلاة الجمعة.',note:'جميع الملفات والمنشورات والوسائط خيالية ومولَّدة محليًا. المرئيات رسومات CSS، وتشغيل الفيديو والصوت محاكاة.'}};
 let L=localStorage.getItem('nurjummath-language')||'en';const li=()=>L==='ar'?1:0,t=k=>T[L][k],b=p=>p[li()];
 /* ---------- profiles & posts ---------- */
 const cache=new Map();
@@ -447,6 +451,23 @@ function openSearch(value){
  const text=String(value||'').trim();
  if(!text)return;
  $('#sr').hidden=true;
+ const numericToken=numericSearchToken(text);
+ // An ordinal or permanent ID is an exact lookup, so open the profile itself
+ // instead of making the visitor select a result card from the directory.
+ if(numericToken!==null){
+  const exact=searchProfiles(numericToken,1)[0];
+  if(exact){location.hash=profileHref(exact);return;}
+ }
+ const results=searchProfiles(text,40);
+ const normalized=normSearch(text.replace(/^@/,''));
+ const exactMatches=results.filter(p=>normSearch(p.name)===normalized||normSearch(p.un)===normalized);
+ // Full @handles, complete usernames, exact full names, and arbitrary new
+ // phrases that create a custom profile should open directly as well.
+ const isHandle=text.startsWith('@')||(/[.][0-9a-z]+$/i.test(text)&&results.length===1&&normSearch(results[0].un)===normalized);
+ if(results.length===1&&(isHandle||exactMatches.length===1||results[0].custom)){
+  location.hash=profileHref(results[0]);
+  return;
+ }
  location.hash='#/profiles/'+encodeURIComponent(text);
 }
 $('#q').oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>search(e.target.value),70)};

@@ -25,7 +25,7 @@ Then visit `http://localhost:8000`.
 
 The header autocomplete, search icon, Enter key, and Profiles directory all use the same `searchProfiles()` resolver.
 
-- **Numeric profile numbers:** typing `1`, `2`, `3`, `4`, and any larger integer opens the corresponding 1-based profile number. Prefixes such as `#101`, `profile 101`, `user 101`, and `id: 101` are also accepted. `0` is an alias for profile #1. BigInt keeps extremely long ordinals exact.
+- **Numeric profile numbers:** typing `1`, `2`, `3`, `4`, and any larger integer opens the corresponding 1-based profile number. Prefixes such as `#101`, `profile 101`, `user 101`, `id: 101`, `Profile ID:1`, and `Profile ID: 1` are also accepted. The header search button opens an exact numeric ID/ordinal directly. `0` is an alias for profile #1. BigInt keeps extremely long ordinals exact.
 - **Permanent numeric IDs:** a complete generated ID is decoded exactly with `BigInt`; it is never converted to a JavaScript `Number`, `parseInt`, or `parseFloat`. Custom-search IDs reversibly encode the exact search phrase, so searching the displayed ID recreates the same custom profile instead of a generic identity.
 - **Current usernames:** complete usernames, with or without `@`, resolve directly from their base-36 sequence suffix. Custom usernames encode their original query in the suffix, so spaces, punctuation, and Unicode can be restored exactly. Search is case-insensitive.
 - **Legacy usernames:** exact usernames produced by the previous seeded-random identity generator are also recognized for indexes within JavaScript's exact integer range. Legacy profile links carry a `legacy=1` route marker so the old identity is restored when opened.
@@ -48,10 +48,16 @@ Since this is a static, client-side project with no account database, generated 
 
 ## Test search behavior
 
-Requires Node.js 18 or newer:
+Core search tests require Node.js 18 or newer:
 
 ```bash
 node search.test.cjs
+```
+
+The header search-button interaction can also be checked in Chromium with Playwright installed:
+
+```bash
+python search-ui-smoke.py
 ```
 
 The test suite checks:

@@ -33,6 +33,17 @@ for(const token of ['#101','profile 101','user 101','id: 101']){
  const found=api.searchProfiles(token,1)[0];
  check(found&&found.n===100n,`Prefixed numeric lookup failed for ${token}`);
 }
+// The literal profile-card label must be accepted by the header search as well.
+for(const token of ['Profile ID:1','Profile ID: 1','PROFILE ID #1','profile id 1','Profile ID: 2','Profile ID: 101','Profile ID 5000','profile id #101']){
+ const found=api.searchProfiles(token,1)[0];
+ const expected=/2/.test(token)&&!/101|5000/.test(token)?1n:/101/.test(token)?100n:/5000/.test(token)?4999n:0n;
+ check(found&&found.n===expected,`Printed Profile ID syntax failed for ${token}`);
+}
+const unlimitedOrdinal=(10n**500n)+321n;
+check(api.numericSearchToken('Profile ID: '+unlimitedOrdinal)===unlimitedOrdinal.toString(),
+ 'Profile ID prefix did not preserve a 501-digit ordinal');
+check(api.searchProfiles('Profile ID: '+unlimitedOrdinal,1)[0].n===unlimitedOrdinal-1n,
+ 'Profile ID prefix failed for a 501-digit ordinal');
 const hugeOrdinal=(10n**150n)+123456789n;
 const hugeOrdinalProfile=api.searchProfiles(hugeOrdinal.toString(),1)[0];
 check(hugeOrdinalProfile.n===hugeOrdinal-1n, '150-digit ordinal search lost precision');
