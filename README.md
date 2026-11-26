@@ -25,8 +25,8 @@ Then visit `http://localhost:8000`.
 
 The header autocomplete, search icon, Enter key, and Profiles directory all use the same `searchProfiles()` resolver.
 
-- **Numeric profile numbers:** typing `1`, `2`, `3`, `4`, and any larger integer opens the corresponding 1-based profile number. Prefixes such as `#101`, `profile 101`, `user 101`, `id: 101`, `Profile ID:1`, and `Profile ID: 1` are also accepted. The header search button opens an exact numeric ID/ordinal directly. `0` is an alias for profile #1. BigInt keeps extremely long ordinals exact.
-- **Permanent numeric IDs:** a complete generated ID is decoded exactly with `BigInt`; it is never converted to a JavaScript `Number`, `parseInt`, or `parseFloat`. Custom-search IDs reversibly encode the exact search phrase, so searching the displayed ID recreates the same custom profile instead of a generic identity.
+- **Numeric profile numbers:** public IDs are now simple one-based numbers: profile index 0 displays exactly `Profile ID: 1`, index 1 displays `Profile ID: 2`, and so on. Typing `1`, `2`, `3`, `4`, or any larger integer opens that exact numbered profile. Prefixes such as `#101`, `profile 101`, `user 101`, `id: 101`, `Profile ID:1`, and `Profile ID: 1` are also accepted. The header search button and Enter key open the exact profile directly. `0` remains an alias for profile #1. BigInt keeps extremely long ordinals exact.
+- **Permanent numeric IDs:** regular profiles display their ordinal as the public ID (`1`, `2`, `3`, …), not the old multiplied/encoded decimal. IDs are handled with `BigInt` and are never converted to JavaScript `Number`, `parseInt`, or `parseFloat`. Custom-search IDs reversibly encode the exact search phrase, so searching a custom profile's displayed ID recreates that same custom profile.
 - **Current usernames:** complete usernames, with or without `@`, resolve directly from their base-36 sequence suffix. Custom usernames encode their original query in the suffix, so spaces, punctuation, and Unicode can be restored exactly. Search is case-insensitive.
 - **Legacy usernames:** exact usernames produced by the previous seeded-random identity generator are also recognized for indexes within JavaScript's exact integer range. Legacy profile links carry a `legacy=1` route marker so the old identity is restored when opened.
 - **Names and search combinations:** all 376 configured first-name/surname combinations are searched, alongside username, country, city, profession, and interests. Matching is case- and diacritic-insensitive and supports combined terms.
@@ -69,7 +69,7 @@ The test suite checks:
 - Exact long IDs, including 129-digit IDs.
 - Partial, case-insensitive, diacritic-insensitive, and combined-field search.
 - Arbitrary names and handles, including Arabic, reproducible IDs, usernames, and profile links.
-- Regression test for `alpha` → displayed numeric ID → the same `Alpha` profile.
+- Regression test for simple public IDs (`Profile ID: 1`, `Profile ID: 2`), plus `alpha` → displayed custom numeric ID → the same `Alpha` profile.
 - Mixed homepage distribution and profile timeline author diversity.
 - Compatibility test for old hashed custom IDs after the corresponding search phrase is searched once in the same browser.
 

@@ -5,19 +5,32 @@ const $=s=>document.querySelector(s),app=$('#app');
    is ever converted to Number, parseInt, or parseFloat.
 */
 const BASE=10n**17n,MUL=982451653n,ID_WIDTH=BASE.toString().length;
-const idOf=n=>(BASE+BigInt(n)*MUL).toString();
+// Current public profile IDs are simple, stable, one-based decimal numbers:
+// profile index 0 is shown as Profile ID: 1, index 1 as Profile ID: 2, etc.
+// BigInt keeps this exact for profile indexes much larger than Number can hold.
+const idOf=n=>(BigInt(n)+1n).toString();
 function decodeProfileId(value){
+ const s=String(value);
+ if(!/^\d+$/.test(s))return null;
+ try{
+  const v=BigInt(s);
+  return v===0n?0n:v-1n; // zero remains a compatibility alias for profile #1.
+ }catch{return null}
+}
+// Previous releases encoded ordinary IDs as BASE + index * MUL. Keep a
+// separate decoder solely for old copied links and old custom-ID aliases.
+const legacyEncodedIdOf=n=>(BASE+BigInt(n)*MUL).toString();
+function decodeLegacyEncodedProfileId(value){
  const s=String(value);
  if(!/^\d+$/.test(s))return null;
  try{
   const v=BigInt(s),delta=v-BASE;
   if(delta<0n||delta%MUL!==0n)return null;
   const n=delta/MUL;
-  // Reject leading zeroes/non-canonical strings: the visible ID must match exactly.
-  return idOf(n)===s?n:null;
+  return legacyEncodedIdOf(n)===s?n:null;
  }catch{return null}
 }
-const nOf=s=>decodeProfileId(s)??-1n;
+const nOf=s=>decodeLegacyEncodedProfileId(s)??decodeProfileId(s)??-1n;
 function numericSearchToken(raw){
  const s=String(raw).normalize('NFKC').trim();
  if(/^\d+$/.test(s))return s;
@@ -230,7 +243,7 @@ const f=infinite($('#fd'),$('#sn'),homeFeedItem,12,$('#sp'));stop=f.stop;
 }
 const bioOf=p=>b(BIO[p.bio]).replace('{p}',b(p.pr)).replace(/\{c\}/g,b(p.city)+', '+b(p.co)).replace('{a}',b(p.i[0])).replace('{b}',b(p.i[1]));
 const profileHref=p=>`#/p/${p.id}${p.customQuery?`?q=${encodeURIComponent(p.customQuery)}`:p.legacy?'?legacy=1':''}`;
-const profCard=p=>`<a class="card pc" href="${profileHref(p)}">${av(p,56)}<span><b>${esc(p.name)}</b><small>@${esc(p.un)} · ${b(p.pr)} · ${b(p.city)}, ${b(p.co)}</small><small class="pid">${p.custom?'CUSTOM PROFILE':'PROFILE #'+(p.n+1n).toString()} · ID · ${p.id}</small><em>${bioOf(p)}</em></span></a>`;
+const profCard=p=>`<a class="card pc" href="${profileHref(p)}">${av(p,56)}<span><b>${esc(p.name)}</b><small>@${esc(p.un)} · ${b(p.pr)} · ${b(p.city)}, ${b(p.co)}</small><small class="pid">${t('id')}: ${esc(p.id)}</small><em>${bioOf(p)}</em></span></a>`;
 
 /* Deterministic catch-all profiles make every non-empty search useful.
    The search phrase is hashed into a stable, very large BigInt index, then
@@ -304,9 +317,9 @@ function displaySearchName(value){
 const legacyCustomAliasMemory=new Map();
 // One published regression example from the earlier release is retained as a
 // built-in migration alias, so the user's already-copied Alpha ID still works.
-const REPORTED_LEGACY_CUSTOM_IDS=new Map([[idOf(legacyCustomIndexFor('alpha')),'alpha']]);
+const REPORTED_LEGACY_CUSTOM_IDS=new Map([[legacyEncodedIdOf(legacyCustomIndexFor('alpha')),'alpha']]);
 function rememberLegacyCustomAlias(query){
- const oldId=idOf(legacyCustomIndexFor(query)),key='nurjummath-custom-id-alias:'+oldId,value=canonicalCustomQuery(query);
+ const oldId=legacyEncodedIdOf(legacyCustomIndexFor(query)),key='nurjummath-custom-id-alias:'+oldId,value=canonicalCustomQuery(query);
  legacyCustomAliasMemory.set(oldId,value);
  try{localStorage.setItem(key,value)}catch{}
 }
@@ -335,11 +348,13 @@ function searchProfiles(raw,limit=8){
  if(numericToken!==null){
   const customQuery=decodeCustomProfileId(numericToken);
   if(customQuery!==null)return [customProfileFromQuery(customQuery)];
-  const legacyIndex=decodeProfileId(numericToken);
+  const legacyIndex=decodeLegacyEncodedProfileId(numericToken);
   if(legacyIndex!==null&&legacyIndex>=CUSTOM_OFFSET){
    const oldQuery=readLegacyCustomAlias(numericToken);
-   if(oldQuery){const oldProfile=customProfileFromQuery(oldQuery);return [{...oldProfile,id:numericToken,legacyCustomId:true}]}
+   if(oldQuery)return [customProfileFromQuery(oldQuery)];
   }
+  // Old sequence IDs are migrated to the same profile's new short public ID.
+  if(legacyIndex!==null&&legacyIndex<CUSTOM_OFFSET)return [legacyProf(legacyIndex)];
   const index=numericQueryIndex(numericToken);
   return index===null?[]:[prof(index)];
  }
@@ -480,7 +495,7 @@ function search(value){
  const results=searchProfiles(value,8);
  if(token!==searchToken)return;
  sr.hidden=false;
- sr.innerHTML=results.map(p=>`<a class="sx" href="${profileHref(p)}">${av(p,34)}<span>${p.name}<small>@${p.un} · ${b(p.pr)} · ${b(p.co)}</small><small class="sid">${p.custom?'CUSTOM PROFILE':'PROFILE #'+(p.n+1n)} · ID · ${p.id}</small></span></a>`).join('');
+ sr.innerHTML=results.map(p=>`<a class="sx" href="${profileHref(p)}">${av(p,34)}<span>${p.name}<small>@${p.un} · ${b(p.pr)} · ${b(p.co)}</small><small class="sid">${t('id')}: ${esc(p.id)}</small></span></a>`).join('');
 }
 addEventListener('hashchange',route);
 idb('get','batch0').then(()=>idb('put','visit',Date.now()));

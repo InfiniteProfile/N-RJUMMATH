@@ -9,7 +9,7 @@ const searchEnd = source.indexOf('function profilesView(', searchStart);
 assert(start >= 0 && end > start && searchStart > end && searchEnd > searchStart,
   'Could not find the profile/search engine sections');
 const core = source.slice(start, end) + '\n' + source.slice(searchStart, searchEnd) +
-  '\n;globalThis.testAPI={prof,idOf,nOf,decodeProfileId,numericQueryIndex,numericSearchToken,searchProfiles,IDENTITY_CYCLE,IDENTITY_COUNT,customIndexFor,customProfileFromQuery,profileHref,legacyProf,customIdFor,decodeCustomProfileId,legacyCustomIndexFor,decodeCustomIndex,legacyCustomAliasMemory,profileTimelineActor,profileTimelineItem};';
+  '\n;globalThis.testAPI={prof,idOf,nOf,decodeProfileId,numericQueryIndex,numericSearchToken,searchProfiles,IDENTITY_CYCLE,IDENTITY_COUNT,customIndexFor,customProfileFromQuery,profileHref,legacyProf,customIdFor,decodeCustomProfileId,legacyCustomIndexFor,legacyEncodedIdOf,decodeLegacyEncodedProfileId,decodeCustomIndex,legacyCustomAliasMemory,profileTimelineActor,profileTimelineItem};';
 const localStore=new Map([['nurjummath-language','en']]);
 const sandbox = {localStorage:{getItem:key=>localStore.get(key)||null,setItem:(key,value)=>localStore.set(key,String(value))}, console, BigInt, Map, Math, Number, String, Array, Object, Date, URLSearchParams, TextEncoder, TextDecoder, Uint8Array};
 vm.runInNewContext(core, sandbox, {timeout:20000});
@@ -49,6 +49,8 @@ const hugeOrdinalProfile=api.searchProfiles(hugeOrdinal.toString(),1)[0];
 check(hugeOrdinalProfile.n===hugeOrdinal-1n, '150-digit ordinal search lost precision');
 // Zero remains a harmless alias for profile #1.
 check(api.searchProfiles('0',1)[0].n===0n,'Numeric zero alias failed');
+check(api.idOf(0n)==='1'&&api.prof(0n).id==='1','The first profile must display exactly Profile ID: 1');
+check(api.idOf(1n)==='2'&&api.prof(1n).id==='2','The second profile must display exactly Profile ID: 2');
 
 // Every configured name pairing and generated username can be found.
 check(api.IDENTITY_COUNT>0n,'Identity catalog is empty');
@@ -109,8 +111,8 @@ for(const phrase of arbitrary){
 // Regression: the reported old alpha ID must be migratable even when pasted first.
 const previousAlphaId='9824516530000000000000000000000000000000000000000000000000000065964637126649978630420887042116482937902675543';
 const previousAlpha=api.searchProfiles(previousAlphaId,1)[0];
-check(previousAlpha.name==='Alpha'&&previousAlpha.id===previousAlphaId,
- 'The exact previously reported Alpha ID did not migrate to Alpha');
+check(previousAlpha.name==='Alpha'&&previousAlpha.custom===true&&previousAlpha.id!==previousAlphaId,
+ 'The exact previously reported Alpha ID did not migrate to Alpha with its new canonical ID');
 
 // Regression: the reported alpha -> new long numeric ID -> same Alpha profile.
 const alpha=api.searchProfiles('alpha',1)[0];
@@ -122,9 +124,9 @@ check(alphaById.name==='Alpha'&&alphaById.id===alpha.id,
  'Searching the numeric ID printed for alpha opened a different identity');
 // Old versions used a one-way hashed ID. Once the phrase is searched in this
 // browser, its previous hashed ID is also kept as a compatibility alias.
-const oldAlphaId=api.idOf(api.legacyCustomIndexFor('alpha'));
+const oldAlphaId=api.legacyEncodedIdOf(api.legacyCustomIndexFor('alpha'));
 const oldAlpha=api.searchProfiles(oldAlphaId,1)[0];
-check(oldAlpha.name==='Alpha'&&oldAlpha.id===oldAlphaId,
+check(oldAlpha.name==='Alpha'&&oldAlpha.id===api.customIdFor('alpha'),
  'Previous-version alpha numeric ID did not resolve after searching alpha');
 
 // Exact old-generation usernames remain valid and reopen the matching legacy identity.
@@ -138,6 +140,8 @@ for(const index of [0n,1n,2n,42n,2999n,123456n]){
 check(api.searchProfiles('@',1).length===1,'Lone @ should still produce a profile');
 
 // Exact username casing and whitespace are tolerated.
+check(source.includes('<small class=\"pid\">${t(\'id\')}: ${esc(p.id)}</small>'),
+ 'Profile cards must display the canonical simple Profile ID and not the old encoded number');
 const sample=api.prof(15n);
 check(api.searchProfiles(`  @${sample.un.toUpperCase()}  `,1)[0].id===sample.id,'Case/whitespace username lookup failed');
 // Homepage feed: every block has a shuffled mix of six posts and two profiles.
